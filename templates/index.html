@@ -318,17 +318,14 @@
     <div class="home-layout">
 
         <!-- 左側：經濟頭條 -->
-
+        {% if headline %}
         <section class="headline-box">
 
-            <div class="headline-tag">
-                近期經濟頭條
-            </div>
 
             {% if headline %}
 
                 <!-- 頭條圖片 -->
-
+                <!--
                 {% if headline.image %}
 
                     <a
@@ -353,7 +350,7 @@
                     </div>
 
                 {% endif %}
-
+                -->
 
                 <!-- 新聞標題 -->
 
@@ -380,7 +377,7 @@
                 >
                     閱讀完整新聞 →
                 </a>
-
+            
             {% elif news_error %}
 
                 <p class="news-error">
@@ -396,7 +393,7 @@
             {% endif %}
 
         </section>
-
+        {% endif %}
 
         <!-- 右側：股票查詢 -->
 

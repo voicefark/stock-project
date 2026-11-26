@@ -228,7 +228,9 @@ def get_recent_news():
         headline["image"] = get_news_image(
             headline["link"]
         )
-
+        print("新聞標題：", headline["title"])
+        print("新聞連結：", headline["link"])
+        print("圖片網址：", headline["image"])
         # 終端機除錯資訊
         print("========== 經濟頭條 ==========")
         print("標題：", headline["title"])
