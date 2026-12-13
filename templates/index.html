@@ -417,7 +417,7 @@
                 >
 
                 <div class="hint">
-                    多支股票請使用逗號分隔，最多查詢 10 支。
+                    多支股票請使用逗號(,)分隔，最多查詢 10 支。
                 </div>
 
 
@@ -473,17 +473,16 @@
     {% endif %}
 
 
-    <!-- 個股資料 -->
+    <!-- 每日資料表格 -->
 
     {% if stock_results %}
-
+        
         <h2 class="section-title">
             股票查詢結果
         </h2>
-
+              
         {% for stock in stock_results %}
-
-            <section class="stock-box">
+            <!-- <section class="stock-box">
 
                 <h2>
                     {{ stock.stock_no }}
@@ -541,17 +540,17 @@
 
                 </div>
 
-            </section>
-
+            </section> -->
+            
 
             <!-- 個股收盤價與均線圖 -->
 
             <section class="chart-box">
 
-                <h3>
+                <h2>
                     {{ stock.stock_no }}
                     {{ stock.stock_name }}－價格與均線
-                </h3>
+                </h2>
 
                 <div class="chart-container">
                     <canvas id="stockChart{{ loop.index }}"></canvas>
