@@ -252,13 +252,24 @@
         }
 
         /* 圖表 */
-
         .chart-container {
             position: relative;
             width: 100%;
             height: 350px;
         }
 
+        .kd-chart-container {
+            position: relative;
+            width: 100%;
+            height: 220px;
+            margin-top: 12px;
+        }
+
+        .subchart-title {
+            color: #475569;
+            font-size: 16px;
+            margin: 22px 0 8px 0;
+        }
         /* 頁尾 */
 
         footer {
@@ -293,7 +304,9 @@
             .chart-container {
                 height: 280px;
             }
-
+            .kd-chart-container {
+                height: 190px;
+            }
         }
 
     </style>
@@ -541,7 +554,6 @@
                 </div>
 
             </section> -->
-            
 
             <!-- 個股收盤價與均線圖 -->
 
@@ -556,11 +568,16 @@
                     <canvas id="stockChart{{ loop.index }}"></canvas>
                 </div>
 
-            </section>
+                <!-- 新增：KD 指標副圖 -->
+                <h3 class="subchart-title">KD 指標 (9, 3, 3)</h3>
+                <div class="kd-chart-container">
+                    <canvas id="kdChart{{ loop.index }}"></canvas>
+                </div>
 
+            </section>
         {% endfor %}
 
-
+        
         <!-- 多股票比較圖：至少兩支股票才顯示 -->
 
         {% if stock_results|length >= 2 %}
@@ -613,87 +630,187 @@
     // 個股圖表
     // ==============================
 
+    // ==============================
+    // KD 80/20 參考線外掛
+    // ==============================
+
+    const kdReferenceLinesPlugin = {
+        id: "kdReferenceLines",
+        afterDatasetsDraw(chart) {
+            const { ctx, chartArea: { left, right }, scales: { y } } = chart;
+            const levels = [
+                { value: 80, color: "rgba(239, 68, 68, 0.5)" },  // 超買線
+                { value: 20, color: "rgba(34, 197, 94, 0.5)" }   // 超賣線
+            ];
+
+            ctx.save();
+            ctx.setLineDash([5, 5]);
+            ctx.lineWidth = 1;
+
+            levels.forEach(({ value, color }) => {
+                const yPos = y.getPixelForValue(value);
+                ctx.beginPath();
+                ctx.strokeStyle = color;
+                ctx.moveTo(left, yPos);
+                ctx.lineTo(right, yPos);
+                ctx.stroke();
+            });
+
+            ctx.restore();
+        }
+    };
+
+
+    // ==============================
+    // 個股圖表（收盤價與均線 + KD 副圖）
+    // ==============================
+
     stockCharts.forEach((stock, index) => {
 
-        const canvas = document.getElementById(
-            "stockChart" + (index + 1)
-        );
+        // 1. 主圖：收盤價與均線
+        const canvas = document.getElementById("stockChart" + (index + 1));
 
-        if (!canvas) {
-            return;
+        if (canvas) {
+            new Chart(canvas, {
+                type: "line",
+                data: {
+                    labels: stock.chart_labels,
+                    datasets: [
+                        {
+                            label: "收盤價",
+                            data: stock.chart_closing,
+                            borderColor: "#2563eb",
+                            backgroundColor: "#2563eb",
+                            borderWidth: 2,
+                            tension: 0.2
+                        },
+                        {
+                            label: "MA5",
+                            data: stock.chart_ma5,
+                            borderColor: "#f59e0b",
+                            backgroundColor: "#f59e0b",
+                            borderWidth: 2,
+                            tension: 0.2
+                        },
+                        {
+                            label: "MA20",
+                            data: stock.chart_ma20,
+                            borderColor: "#16a34a",
+                            backgroundColor: "#16a34a",
+                            borderWidth: 2,
+                            tension: 0.2
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: {
+                        mode: "index",
+                        intersect: false
+                    },
+                    plugins: {
+                        legend: { position: "top" }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: false,
+                            afterFit(scale) { scale.width = 60; } // 與下方 KD 圖對齊 Y 軸寬度
+                        }
+                    }
+                }
+            });
         }
 
-        new Chart(canvas, {
+        // 2. 副圖：KD 指標與交叉標記
+        const kdCanvas = document.getElementById("kdChart" + (index + 1));
 
-            type: "line",
-
-            data: {
-
-                labels: stock.chart_labels,
-
-                datasets: [
-
-                    {
-                        label: "收盤價",
-                        data: stock.chart_closing,
-                        borderColor: "#2563eb",
-                        backgroundColor: "#2563eb",
-                        borderWidth: 2,
-                        tension: 0.2
-                    },
-
-                    {
-                        label: "MA5",
-                        data: stock.chart_ma5,
-                        borderColor: "#f59e0b",
-                        backgroundColor: "#f59e0b",
-                        borderWidth: 2,
-                        tension: 0.2
-                    },
-
-                    {
-                        label: "MA20",
-                        data: stock.chart_ma20,
-                        borderColor: "#16a34a",
-                        backgroundColor: "#16a34a",
-                        borderWidth: 2,
-                        tension: 0.2
-                    }
-
-                ]
-
-            },
-
-            options: {
-
-                responsive: true,
-
-                maintainAspectRatio: false,
-
-                interaction: {
-                    mode: "index",
-                    intersect: false
+        if (kdCanvas) {
+            new Chart(kdCanvas, {
+                type: "line",
+                data: {
+                    labels: stock.chart_labels,
+                    datasets: [
+                        {
+                            label: "K(9)",
+                            data: stock.chart_k,
+                            borderColor: "#f59e0b",
+                            backgroundColor: "#f59e0b",
+                            borderWidth: 1.8,
+                            pointRadius: 2,
+                            tension: 0.2
+                        },
+                        {
+                            label: "D(9)",
+                            data: stock.chart_d,
+                            borderColor: "#3b82f6",
+                            backgroundColor: "#3b82f6",
+                            borderWidth: 1.8,
+                            pointRadius: 2,
+                            tension: 0.2
+                        },
+                        {
+                            label: "黃金交叉",
+                            data: stock.chart_golden_cross,
+                            showLine: false,
+                            pointStyle: "triangle",
+                            rotation: 0,
+                            pointRadius: 7,
+                            pointHoverRadius: 9,
+                            backgroundColor: "#ef4444",
+                            borderColor: "#b91c1c",
+                            borderWidth: 1
+                        },
+                        {
+                            label: "死亡交叉",
+                            data: stock.chart_death_cross,
+                            showLine: false,
+                            pointStyle: "triangle",
+                            rotation: 180,
+                            pointRadius: 7,
+                            pointHoverRadius: 9,
+                            backgroundColor: "#22c55e",
+                            borderColor: "#15803d",
+                            borderWidth: 1
+                        }
+                    ]
                 },
-
-                plugins: {
-
-                    legend: {
-                        position: "top"
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: {
+                        mode: "index",
+                        intersect: false
+                    },
+                    plugins: {
+                        legend: {
+                            position: "top",
+                            labels: { usePointStyle: true }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label(context) {
+                                    const val = context.parsed.y;
+                                    if (val == null) return null;
+                                    if (context.dataset.label === "黃金交叉") return `▲ 黃金交叉 (K=${val})`;
+                                    if (context.dataset.label === "死亡交叉") return `▼ 死亡交叉 (K=${val})`;
+                                    return `${context.dataset.label}: ${val}`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            min: 0,
+                            max: 100,
+                            ticks: { stepSize: 20 },
+                            afterFit(scale) { scale.width = 60; } // 與上方主圖對齊 Y 軸寬度
+                        }
                     }
-
                 },
-
-                scales: {
-
-                    y: {
-                        beginAtZero: false
-                    }
-
-                }
-
-            }
-
-        });
+                plugins: [kdReferenceLinesPlugin]
+            });
+        }
 
     });
 

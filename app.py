@@ -278,6 +278,58 @@ def convert_date(value):
 
     return pd.to_datetime(value, errors="coerce")
 
+# ==============================
+# 計算 KD(9, 3, 3) 與黃金／死亡交叉
+# ==============================
+
+def calculate_kd_with_crosses(df, n=9, golden_max=100.0, death_min=0.0):
+    """
+    計算台股標準 KD(9, 3, 3) 並標記黃金交叉與死亡交叉。
+    若想過濾盤整雜訊，可改傳 golden_max=30.0, death_min=70.0。
+    """
+    # 自動尋找最高價與最低價欄位；若 stock_monthly_catching 尚未回傳，暫以 closing 替代防呆
+    high_col = next((c for c in ["high", "highest", "max", "最高價"] if c in df.columns), "closing")
+    low_col = next((c for c in ["low", "lowest", "min", "最低價"] if c in df.columns), "closing")
+
+    high = pd.to_numeric(df[high_col], errors="coerce").fillna(df["closing"])
+    low = pd.to_numeric(df[low_col], errors="coerce").fillna(df["closing"])
+    close = df["closing"]
+
+    low_n = low.rolling(window=n).min()
+    high_n = high.rolling(window=n).max()
+    diff = high_n - low_n
+
+    # 避免最高與最低相同導致除以 0
+    rsv = ((close - low_n) / diff.where(diff != 0)) * 100
+    rsv = rsv.where(diff != 0, 50.0)
+
+    k_list, d_list = [], []
+    k, d = 50.0, 50.0
+
+    for val in rsv:
+        if pd.isna(val):
+            k_list.append(None)
+            d_list.append(None)
+        else:
+            k = (2 / 3) * k + (1 / 3) * val
+            d = (2 / 3) * d + (1 / 3) * k
+            k_list.append(round(k, 2))
+            d_list.append(round(d, 2))
+
+    df["k"] = k_list
+    df["d"] = d_list
+
+    # 比較前一日與當日 K、D 值
+    prev_k = df["k"].shift(1)
+    prev_d = df["d"].shift(1)
+
+    is_golden = (prev_k <= prev_d) & (df["k"] > df["d"]) & (df["k"] <= golden_max)
+    is_death = (prev_k >= prev_d) & (df["k"] < df["d"]) & (df["k"] >= death_min)
+
+    df["golden_cross"] = df["k"].where(is_golden)
+    df["death_cross"] = df["k"].where(is_death)
+
+    return df
 
 # ==============================
 # 取得單支股票資料
@@ -350,7 +402,7 @@ def get_stock_result(stock_no, year, month):
         keep="last"
     )
 
-    # 計算均線
+# 計算均線
     df_all["ma5"] = df_all["closing"].rolling(
         window=5
     ).mean()
@@ -358,6 +410,9 @@ def get_stock_result(stock_no, year, month):
     df_all["ma20"] = df_all["closing"].rolling(
         window=20
     ).mean()
+
+    # 新增：計算 KD(9, 3, 3) 與黃金／死亡交叉（必須在切出目標月份前計算）
+    df_all = calculate_kd_with_crosses(df_all, n=9)
 
     # 只顯示使用者查詢的月份
     target_data = df_all[
@@ -376,16 +431,12 @@ def get_stock_result(stock_no, year, month):
         records.append({
             "date": row["date"].strftime("%Y-%m-%d"),
             "closing": round(float(row["closing"]), 2),
-            "ma5": (
-                round(float(row["ma5"]), 2)
-                if pd.notna(row["ma5"])
-                else None
-            ),
-            "ma20": (
-                round(float(row["ma20"]), 2)
-                if pd.notna(row["ma20"])
-                else None
-            )
+            "ma5": round(float(row["ma5"]), 2) if pd.notna(row["ma5"]) else None,
+            "ma20": round(float(row["ma20"]), 2) if pd.notna(row["ma20"]) else None,
+            "k": round(float(row["k"]), 2) if pd.notna(row["k"]) else None,
+            "d": round(float(row["d"]), 2) if pd.notna(row["d"]) else None,
+            "golden_cross": round(float(row["golden_cross"]), 2) if pd.notna(row["golden_cross"]) else None,
+            "death_cross": round(float(row["death_cross"]), 2) if pd.notna(row["death_cross"]) else None
         })
 
     return {
@@ -395,18 +446,14 @@ def get_stock_result(stock_no, year, month):
             "未知股票"
         ),
         "records": records,
-        "chart_labels": [
-            row["date"] for row in records
-        ],
-        "chart_closing": [
-            row["closing"] for row in records
-        ],
-        "chart_ma5": [
-            row["ma5"] for row in records
-        ],
-        "chart_ma20": [
-            row["ma20"] for row in records
-        ]
+        "chart_labels": [row["date"] for row in records],
+        "chart_closing": [row["closing"] for row in records],
+        "chart_ma5": [row["ma5"] for row in records],
+        "chart_ma20": [row["ma20"] for row in records],
+        "chart_k": [row["k"] for row in records],
+        "chart_d": [row["d"] for row in records],
+        "chart_golden_cross": [row["golden_cross"] for row in records],
+        "chart_death_cross": [row["death_cross"] for row in records]
     }
 
 
