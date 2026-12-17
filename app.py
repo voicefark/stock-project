@@ -330,7 +330,69 @@ def calculate_kd_with_crosses(df, n=9, golden_max=100.0, death_min=0.0):
     df["death_cross"] = df["k"].where(is_death)
 
     return df
+# ==============================
+# 根據最新一日 KD 產生簡易買賣建議
+# ==============================
 
+def get_kd_advice(latest_record):
+    """
+    依最新一個交易日的 KD 值與交叉訊號回傳買賣建議
+    """
+    k = latest_record.get("k")
+    d = latest_record.get("d")
+    golden = latest_record.get("golden_cross")
+    death = latest_record.get("death_cross")
+
+    if k is None or d is None:
+        return {
+            "action": "資料不足",
+            "code": "HOLD",
+            "reason": "KD 數值尚未收斂，暫無法判斷",
+            "level": "hold"
+        }
+
+    # 1. 優先看交叉訊號
+    if golden is not None:
+        return {
+            "action": "建議買進",
+            "code": "BUY",
+            "reason": f"最新交易日出現黃金交叉（K={k}, D={d}）",
+            "level": "buy"
+        }
+
+    if death is not None:
+        return {
+            "action": "建議賣出",
+            "code": "SELL",
+            "reason": f"最新交易日出現死亡交叉（K={k}, D={d}）",
+            "level": "sell"
+        }
+
+    # 2. 其次看超買／超賣區間
+    if k < 20 and d < 20:
+        return {
+            "action": "建議買進",
+            "code": "BUY",
+            "reason": f"KD 位於低檔超賣區（K={k}, D={d}），可留意反彈",
+            "level": "buy"
+        }
+
+    if k > 80 and d > 80:
+        return {
+            "action": "建議賣出",
+            "code": "SELL",
+            "reason": f"KD 位於高檔超買區（K={k}, D={d}），留意回檔風險",
+            "level": "sell"
+        }
+
+    # 3. 其餘為中性觀望
+    trend = "短線偏強" if k > d else "短線偏弱"
+    return {
+        "action": "觀望持有",
+        "code": "HOLD",
+        "reason": f"KD 位於中性區間（K={k}, D={d}），{trend}",
+        "level": "hold"
+    }
 # ==============================
 # 取得單支股票資料
 # ==============================
@@ -439,6 +501,9 @@ def get_stock_result(stock_no, year, month):
             "death_cross": round(float(row["death_cross"]), 2) if pd.notna(row["death_cross"]) else None
         })
 
+    # 取查詢月份中最新一個交易日來產生買賣建議
+    advice = get_kd_advice(records[-1])
+
     return {
         "stock_no": stock_no,
         "stock_name": STOCK_NAMES.get(
@@ -446,6 +511,7 @@ def get_stock_result(stock_no, year, month):
             "未知股票"
         ),
         "records": records,
+        "advice": advice,  # 新增：KD 買賣建議
         "chart_labels": [row["date"] for row in records],
         "chart_closing": [row["closing"] for row in records],
         "chart_ma5": [row["ma5"] for row in records],
